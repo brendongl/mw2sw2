@@ -19,6 +19,14 @@ std::string MountUserSave(std::string* error);
 // Commits the save now (before the program restarts or ends). Nothing to do when nothing changed.
 void CommitUserSave();
 
+// Video capture in the installed program: holding the Capture button saves the last 30 seconds as a clip. The NSP's
+// NACP sets VideoCapture to Manual (tools/make_nsp.py), so Horizon records nothing until this hands it the recording
+// buffer, 96 MB out of the game's heap (libnx's appletInitializeGamePlayRecording), and switches recording on. Call it
+// once, early, while the heap still has one free block that large. The NRO does nothing: there the host title's NACP
+// decides.
+enum class VideoCapture { kOn, kNotInstalled, kFailed };
+VideoCapture StartVideoCapture(uint32_t* result);
+
 // The launch data the other program passed when it started this one (its XamLoaderLaunchTitle); false when the
 // program was started from the HOME menu. Read once.
 bool TakeLaunchData(std::vector<uint8_t>* out);

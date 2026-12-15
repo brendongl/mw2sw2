@@ -38,6 +38,7 @@ mw2mp_show_fps = true
 | `mw2mp_cpu_cores` | `4` | Cores to use. The installed game has four; an NRO has the fourth only when started from a forwarder with four cores enabled, otherwise three |
 | `mw2mp_switch_gpu_mhz` | `0` | GPU clock when the console is handheld; `0` is the built-in profile (460 MHz) |
 | `mw2mp_switch_ram_1600` | `false` | Raises the memory clock |
+| `mw2mp_video_capture` | `true` | Installed game: hold the Capture button to save the last 30 seconds as a video. Recording takes 96 MB of the game's memory from the start; `false` gives it back to the game (try it if a level runs out of memory). Needs a restart |
 | `mw2mp_job_wait_max_ms` | `4` | Campaign: how long a job worker with nothing to do sleeps between checks (1 to 16 ms; `1` is the game's own 1 ms poll). Longer saves CPU time and heat |
 
 ## Multiplayer
