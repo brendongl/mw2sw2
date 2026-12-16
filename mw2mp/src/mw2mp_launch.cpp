@@ -229,6 +229,22 @@ bool IsInstalledProgram() {
 #endif
 }
 
+VideoCapture StartVideoCapture(uint32_t* result) {
+  *result = 0;
+#if defined(__SWITCH__)
+  if (!IsInstalledProgram()) {
+    return VideoCapture::kNotInstalled;
+  }
+  // On failure libnx gives the buffer back; it also switches recording on (SetGamePlayRecordingState), and frees the
+  // buffer at exit (appletExit).
+  const Result rc = appletInitializeGamePlayRecording();
+  *result = rc;
+  return R_SUCCEEDED(rc) ? VideoCapture::kOn : VideoCapture::kFailed;
+#else
+  return VideoCapture::kNotInstalled;
+#endif
+}
+
 #if defined(__SWITCH__)
 // Pops and checks the user channel's request on the first call; later calls return the same.
 static const LaunchRequest& Request() {

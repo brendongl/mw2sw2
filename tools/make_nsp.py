@@ -61,14 +61,17 @@ def run(cmd, **kw):
 
 
 def patch_nacp(nacp):
-    """The fields nacptool leaves at zero: the user, the save, the languages; video capture off."""
+    """The fields nacptool leaves at zero: the user, the save, the languages, video capture."""
     b = bytearray(nacp)
     if len(b) != NACP_SIZE:
         sys.exit(f"control.nacp is {len(b)} bytes, expected {NACP_SIZE}")
     b[OFF_STARTUP_USER_ACCOUNT] = 1  # pick a user at start: the save belongs to that user
     struct.pack_into("<I", b, OFF_SUPPORTED_LANGUAGES, 1 << 1)  # American English (the title entry nacptool fills)
     b[OFF_SCREENSHOT] = 0  # allowed
-    b[OFF_VIDEO_CAPTURE] = 0  # off: automatic recording reserves memory the game needs
+    # Manual (1), not Enable (2): Enable has Horizon reserve the recording memory on its own at every launch. With Manual
+    # nothing is recorded or reserved until the game hands Horizon its own 96 MB buffer (mw2mp::StartVideoCapture, at
+    # start, unless mw2mp_video_capture = false), so a player can keep that memory for the game.
+    b[OFF_VIDEO_CAPTURE] = 1
     struct.pack_into("<Q", b, OFF_PRESENCE_GROUP_ID, TITLE_ID)
     struct.pack_into("<Q", b, OFF_SAVE_OWNER_ID, TITLE_ID)
     struct.pack_into("<q", b, OFF_USER_SAVE_SIZE, SAVE_SIZE)

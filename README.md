@@ -59,6 +59,8 @@ program, as the Xbox 360's executables did.
 - **Scene resolution** 75 % in the Campaign and 70 % in Multiplayer by default, scaled to 1280x720; `mw2mp_scene_scale`
   changes it. FXAA is on by default in the Campaign.
 - **All four CPU cores**, because the installed game is an application with the console's full memory.
+- **Video capture** in the installed game: hold the Capture button to save the last 30 seconds as a clip. It uses 96 MB
+  of the game's memory; `mw2mp_video_capture = false` gives that back.
 
 ### Mods
 
@@ -139,7 +141,8 @@ frame on the Switch's GPU. The game's shaders are translated to SPIR-V when you 
 ## Warnings
 
 - **Memory.** One heap backs the GPU's memory, the stacks and the caches, so running out of it can crash the game. The
-  installed game gets the console's full memory; do not run it with other homebrew resident in the background.
+  installed game gets the console's full memory; do not run it with other homebrew resident in the background. Video
+  capture keeps 96 MB of it for recording; if a level runs out of memory, set `mw2mp_video_capture = false`.
 - **Crashes.** Atmosphère writes a crash report to `sdmc:/atmosphere/crash_reports/`. Attach it and the newest file in
   `logs/` to a bug report.
 - **Sleep.** Leaving the game in sleep mode for a long time might cause problems. Close it first if you will be away.

@@ -44,6 +44,12 @@ REXCVAR_DEFINE_BOOL(mw2mp_profile_report, false, "MW2",
                     "still needs logs/rex/profile_stacks.flag)")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
+// Issue #11: the Capture button's video clips in the installed game (mw2mp_launch.h StartVideoCapture).
+REXCVAR_DEFINE_BOOL(mw2mp_video_capture, true, "MW2",
+                    "Installed game: hold the Capture button to save the last 30 seconds as a video. Takes 96 MB of "
+                    "the game's memory from the start; false keeps it for the game. Needs a restart")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+
 // The gamertag (XamUserGetName, XamUserGetSigninInfo: lobby, scoreboard, killfeed). The SDK names the profile "User".
 REXCVAR_DEFINE_STRING(mw2mp_user_name, "", "MW2",
                       "The player's name in matches, up to 15 printable ASCII characters. \"\" = the Switch user's "
@@ -103,11 +109,29 @@ class Mw2mpApp : public rex::ReXApp {
   // mw2nx: the handheld GPU profile (mw2mp_switch_gpu_mhz) and the overlay FPS block, once the toml is read. Nothing
   // called it: the GPU stayed at homebrew's 307.2 MHz.
   void OnPostInitLogging() override {
+    // First: the recording buffer is one 96 MB block, taken before the runtime sets up and splits the heap.
+    SetUpVideoCapture();
     mw2mp::settings::RequestBootClocks();
     mw2mp::ConfigureCores();
 #if REX_PLATFORM_SWITCH
     RexSwitchPerfSetReport(REXCVAR_GET(mw2mp_profile_report));
 #endif
+  }
+
+  static void SetUpVideoCapture() {
+    if (!mw2mp::IsInstalledProgram()) {
+      return;
+    }
+    if (!REXCVAR_GET(mw2mp_video_capture)) {
+      REXLOG_INFO("[capture] video capture off (mw2mp_video_capture = false)");
+      return;
+    }
+    uint32_t rc = 0;
+    if (mw2mp::StartVideoCapture(&rc) == mw2mp::VideoCapture::kOn) {
+      REXLOG_INFO("[capture] video capture on: hold the Capture button to save the last 30 seconds");
+    } else {
+      REXLOG_WARN("[capture] video capture unavailable ({:#x}); screenshots still work", rc);
+    }
   }
 
   // The profile's name before the game runs (it reads the gamertag when it signs in). Renaming keeps the profile and
