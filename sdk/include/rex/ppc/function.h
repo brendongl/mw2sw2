@@ -419,8 +419,16 @@ __attribute__((noinline)) void HostToGuestFunction(PPCContext& ctx, uint8_t* bas
 
     if constexpr (std::is_pointer<ret_t>()) {
       if (v != nullptr) {
-        ctx.r3.u64 =
-            static_cast<uint32_t>(reinterpret_cast<size_t>(v) - reinterpret_cast<size_t>(base));
+        size_t guest = reinterpret_cast<size_t>(v) - reinterpret_cast<size_t>(base);
+#if REX_ARENA_MEMORY
+        // Switch 2: physical memory sits at the arena's REX_S2_PHYS_BASE, where
+        // every window onto it folds; give the guest the 0xA0000000 window (the
+        // offset itself would read as the xex mirror at 0x90000000).
+        if (guest >= REX_S2_PHYS_BASE) {
+          guest = 0xA0000000u + (guest - REX_S2_PHYS_BASE);
+        }
+#endif
+        ctx.r3.u64 = static_cast<uint32_t>(guest);
       } else {
         ctx.r3.u64 = 0;
       }

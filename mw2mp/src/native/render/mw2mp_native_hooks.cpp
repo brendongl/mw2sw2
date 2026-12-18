@@ -10,6 +10,7 @@
 #include <rex/hook.h>
 #include <rex/logging.h>
 #include <rex/platform.h>
+#include <rex/system/xmemory.h>
 #include "mw2mp_deferred_report.h"  // deferred reports
 
 #include <atomic>
@@ -107,13 +108,10 @@ Shot g_shots[kShots];
 std::atomic<uint64_t> g_next_shot{1};
 uint32_t g_counter_shots = 0;  // AnnotateDraw's thread only
 
-// As REX_RAW_ADDR in the generated code: on Win32 the area from 0xE0000000 is 0x1000 higher.
+// As REX_RAW_ADDR in the generated code (rex::memory::GuestPtr): on Win32 the area from 0xE0000000 is 0x1000 higher,
+// on Switch 2 the mirrored views fold onto one block.
 inline const uint8_t* Guest(const uint8_t* base, uint32_t address) {
-#if REX_PLATFORM_WIN32
-  return base + address + (address >= 0xE0000000u ? 0x1000u : 0u);
-#else
-  return base + address;
-#endif
+  return base + address + rex::memory::GuestHostDelta(address);
 }
 
 // Per device, the shader constants its stream has given the GPU as far as the shadow can tell, laid over the mirror's
@@ -223,7 +221,7 @@ uint64_t TakeShot(const uint8_t* base, uint32_t device, uint32_t vs = 0, uint32_
   Shot& shot = g_shots[sequence % kShots];
   shot.sequence.store(0, std::memory_order_release);  // being written
   MirrorSnapshot& d = shot.data;
-  const uint8_t* disp = base + device;
+  const uint8_t* disp = Guest(base, device);
   for (uint32_t g = 0; g < kGroupsMirror; ++g) {
     const uint32_t off = g_offset_group[g].load(std::memory_order_relaxed);
     d.mask[g] = off ? g_mask_group[g].load(std::memory_order_relaxed) : 0;
@@ -379,7 +377,7 @@ const ShaderInput* IdentifyCreation(const uint8_t* base, uint32_t address, bool 
   if (!shaders || !address || address > UINT32_MAX - 24) {
     return nullptr;
   }
-  const uint8_t* p = base + address;
+  const uint8_t* p = Guest(base, address);
   if (ReadBE(p) != (vertices ? 0x102A0E01u : 0x102A0E00u)) {
     return nullptr;
   }
@@ -438,14 +436,8 @@ void RegisterShaderObject(const uint8_t* base, uint32_t object, uint32_t physica
   }
   // The library's blob: the container (flags 0x102A11xx, bit 0 for a vertex shader; virtual size at +4, physical
   // size at +8) followed by the physical part, as tools/mw2shaders/zone_containers.cpp writes it for the pack.
-  // As REX_RAW_ADDR in the generated code: on Win32 the area from 0xE0000000 is 0x1000 higher.
-  auto host = [base](uint32_t address) {
-#if REX_PLATFORM_WIN32
-    return base + address + (address >= 0xE0000000u ? 0x1000u : 0u);
-#else
-    return base + address;
-#endif
-  };
+  // As REX_RAW_ADDR in the generated code (Guest).
+  auto host = [base](uint32_t address) { return Guest(base, address); };
   const uint8_t* c = host(object + (vertices ? 0x368u : 0x28u));
   const uint32_t flags = ReadBE(c);
   const uint32_t size_virtual = ReadBE(c + 4);
@@ -483,8 +475,8 @@ void AnnotateDraw(DrawFunction function, const uint8_t* base, uint32_t vulkan_de
     return;
   }
   DrawRecord reg_index;
-  reg_index.vs = ReadBE(base + vulkan_device + kDeviceVs);
-  reg_index.ps = ReadBE(base + vulkan_device + kDevicePs);
+  reg_index.vs = ReadBE(Guest(base, vulkan_device + kDeviceVs));
+  reg_index.ps = ReadBE(Guest(base, vulkan_device + kDevicePs));
   reg_index.args[0] = r4;
   reg_index.args[1] = r5;
   reg_index.args[2] = r6;
@@ -615,8 +607,8 @@ bool RecordForStream(DrawFunction function, const uint8_t* base, uint32_t device
     mode = (++turn & (kCheckDrawEvery - 1)) == 0 ? kDrawCheck : kDrawApply;
   }
   record = DrawRecord{};
-  record.vs = ReadBE(base + device + kDeviceVs);
-  record.ps = ReadBE(base + device + kDevicePs);
+  record.vs = ReadBE(Guest(base, device + kDeviceVs));
+  record.ps = ReadBE(Guest(base, device + kDevicePs));
   record.args[0] = r4;
   record.args[1] = r5;
   record.args[2] = r6;
@@ -668,7 +660,7 @@ void BeforeFlush(const uint8_t* base, uint32_t device) {
   if (!D3DShadowOn() || !device) {
     return;
   }
-  const uint8_t* d = base + device;
+  const uint8_t* d = Guest(base, device);
   std::lock_guard<std::mutex> lock(g_stream_constants_mutex);
   StreamConstants& c = StreamOf(g_stream_constants, device);
   // In stream order: what the game wrote since the last flush, then the flush itself. sub_821752D0(device, mask, first
@@ -1205,7 +1197,7 @@ uint16_t DecideVegetation(DrawFunction function, uint8_t* base, uint32_t vulkan_
     ReportVegetation();
   }
   ++g_i_observed;
-  const uint8_t* d = base + vulkan_device;
+  const uint8_t* d = Guest(base, vulkan_device);
   uint32_t reason = 0;
   const bool yes = Struct(d, reason);
   const uint32_t open = g_queries_open.load(std::memory_order_relaxed);
@@ -1272,7 +1264,7 @@ uint16_t DecideVegetation(DrawFunction function, uint8_t* base, uint32_t vulkan_
   // The whole Draw* is skipped. The only thing it does to the mirror before FlushState: VGT_INDX_OFFSET and
   // its dirty bit (DrawVertices sets it to its start vertex, r5; DrawIndexedVertices to 0). Everything else
   // stays dirty for the next dump, with the same mirror values.
-  uint8_t* mirror = base + vulkan_device;
+  uint8_t* mirror = rex::memory::GuestPtr(base, vulkan_device);
   const uint32_t index = function == DrawFunction::kVertices ? r5 : 0u;
   if (ReadBE(mirror + kIndexBase) != index) {
     WriteBE(mirror + kIndexBase, index);
@@ -1287,7 +1279,7 @@ uint16_t DecideVegetation(DrawFunction function, uint8_t* base, uint32_t vulkan_
 
 void AnnotateQueryD3D(const uint8_t* base, uint32_t query, uint32_t flags) {
   using namespace vegetation;
-  if (!query || ReadBE(base + query + 4) != kTypeOcclusion) {
+  if (!query || ReadBE(Guest(base, query + 4)) != kTypeOcclusion) {
     return;
   }
   const bool begins = (flags & 2) != 0;

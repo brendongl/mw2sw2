@@ -57,6 +57,7 @@
 #include <cstring>
 
 #include <rex/platform.h>
+#include <rex/system/xmemory.h>
 
 namespace mw2mp::native::microcode {
 
@@ -100,15 +101,10 @@ inline uint32_t SlotOf(uint32_t physical) {
 }
 
 // A guest word read from a hook (on Win32 the area from 0xE0000000 is 0x1000 higher, like
-// REX_PHYS_HOST_OFFSET in the generated code's precompiled header).
+// REX_PHYS_HOST_OFFSET in the generated code's precompiled header; on Switch 2 the mirrored views fold onto one block).
 inline uint32_t ReadGuest32(const uint8_t* base, uint32_t address) {
-#if REX_PLATFORM_WIN32
-  const uint32_t displacement = address >= 0xE0000000u ? 0x1000u : 0u;
-#else
-  const uint32_t displacement = 0u;
-#endif
   uint32_t value;
-  std::memcpy(&value, base + address + displacement, 4);
+  std::memcpy(&value, base + address + rex::memory::GuestHostDelta(address), 4);
   return __builtin_bswap32(value);
 }
 

@@ -163,11 +163,22 @@ bool Memory::Initialize() {
   // views inside it, like macOS but without mmap. Trying 1<<32, 1<<33... as Linux
   // does would always fail.
   mapping_base_ = static_cast<uint8_t*>(rex::memory::GetFileMappingBase(mapping_));
+#if REX_ARENA_MEMORY
+  // Switch 2: the mapping is one flat arena (guest_memory_switch2.cpp) and the
+  // mirrored ranges are folded at every access instead of mapped as views
+  // (rex_s2_fold_delta in rex/platform.h): there are no views to map.
+  if (!mapping_base_) {
+    REXSYS_ERROR("Unable to allocate the Switch 2 guest arena.");
+    assert_always();
+    return false;
+  }
+#else
   if (!mapping_base_ || MapViews(mapping_base_)) {
     REXSYS_ERROR("Unable to map the guest views into the Switch guest window.");
     assert_always();
     return false;
   }
+#endif  // REX_ARENA_MEMORY
 #else
   // Attempt to create our views. This may fail at the first address
   // we pick, so try a few times.
@@ -186,7 +197,11 @@ bool Memory::Initialize() {
   }
 #endif
   virtual_membase_ = mapping_base_;
+#if REX_ARENA_MEMORY
+  physical_membase_ = mapping_base_ + REX_S2_PHYS_BASE;
+#else
   physical_membase_ = mapping_base_ + 0x100000000ull;
+#endif
 
   REXSYS_INFO("Guest memory arena mapped: virtual base 0x{:016X}, physical base 0x{:016X}",
               reinterpret_cast<uintptr_t>(virtual_membase_),
@@ -465,6 +480,17 @@ VirtualHeap* Memory::GetPhysicalHeap() {
 uint32_t Memory::HostToGuestVirtual(const void* host_address) const {
   size_t virtual_address =
       reinterpret_cast<size_t>(host_address) - reinterpret_cast<size_t>(virtual_membase_);
+#if REX_ARENA_MEMORY
+  // Switch 2: physical memory sits at the arena's REX_S2_PHYS_BASE and every
+  // window onto it folds there. Answer with the 0xA0000000 window, an address
+  // the guest reaches the same bytes through (the physical address itself would
+  // be guest virtual memory). The xex mirror at 0x90000000 folds onto
+  // 0x80000000, which is returned as it is.
+  if (virtual_address >= REX_S2_PHYS_BASE) {
+    return uint32_t(0xA0000000u + (virtual_address - REX_S2_PHYS_BASE));
+  }
+  return uint32_t(virtual_address);
+#endif
   uint32_t vE0000000_host_offset = heaps_.vE0000000.host_address_offset();
   size_t vE0000000_host_base = size_t(heaps_.vE0000000.heap_base()) + vE0000000_host_offset;
   if (virtual_address >= vE0000000_host_base &&
@@ -1087,6 +1113,9 @@ void BaseHeap::Initialize(memory::Memory* memory, uint8_t* membase, HeapType hea
   assert_true(rex::is_pow2(page_size_));
   page_size_shift_ = rex::log2_floor(page_size_);
   host_address_offset_ = host_address_offset;
+#if REX_ARENA_MEMORY
+  fold_ = memory && membase == memory->virtual_membase();
+#endif
   page_table_.resize(heap_size / page_size);
   unreserved_page_count_ = uint32_t(page_table_.size());
 }

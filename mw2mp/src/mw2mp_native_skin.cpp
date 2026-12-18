@@ -25,6 +25,7 @@
 #include <rex/logging.h>
 #include <rex/memory/utils.h>
 #include <rex/ppc/context.h>
+#include <rex/system/xmemory.h>
 
 #if defined(MW2_CAMPAIGN) && MW2_CAMPAIGN && defined(__aarch64__)
 
@@ -80,9 +81,11 @@ inline uint8x16_t Perm(uint8x16_t a, uint8x16_t b, uint8x16_t c) {
   return vqtbl2q_u8(table, vandq_u8(c, vdupq_n_u8(31)));
 }
 // lvlx: the bytes from ea to the end of its 16-byte block, left-aligned, the rest zero.
+// The host address of a guest one (vertices, records, bones and output can be in physical memory).
+inline const uint8_t* At(const uint8_t* base, uint32_t ea) { return base + ea + rex::memory::GuestHostDelta(ea); }
 inline uint8x16_t LoadLeft(const uint8_t* base, uint32_t ea) {
   uint8_t bytes[16] = {};
-  std::memcpy(bytes, base + ea, 16 - (ea & 15));
+  std::memcpy(bytes, At(base, ea), 16 - (ea & 15));
   return vld1q_u8(bytes);
 }
 
@@ -119,7 +122,7 @@ struct Bone {
 inline Bone Rows(const uint8_t* base, uint32_t address) {
   Bone b;
   for (uint32_t k = 0; k < 4; ++k) {
-    b.row[k] = LoadF4(base + ((address + 16 * k) & ~15u));
+    b.row[k] = LoadF4(At(base, (address + 16 * k) & ~15u));
   }
   return b;
 }
@@ -139,16 +142,16 @@ void Run(const PPCContext& ctx, uint8_t* base, const Constants& k, uint8_t* out)
   constexpr uint32_t kRecord = 2 + 4 * (kBones - 1);
   const uint32_t count = ctx.r5.u32;
   for (uint32_t i = 0; i < count; ++i) {
-    const uint8_t* vertex = base + ctx.r3.u32 + 32 * i;
+    const uint8_t* vertex = At(base, ctx.r3.u32 + 32 * i);
     const uint32_t record = ctx.r4.u32 + kRecord * i;
     const F4 p = LoadF4(vertex);
     const uint8x16_t raw = vld1q_u8(vertex + 16);
-    const Bone a = Rows(base, ctx.r6.u32 + rex::memory::load_and_swap<uint16_t>(base + record));
+    const Bone a = Rows(base, ctx.r6.u32 + rex::memory::load_and_swap<uint16_t>(At(base, record)));
     F4 position = Transform(a, p);
     if constexpr (kBones > 1) {
       F4 sum{}, acc{};
       for (int j = 1; j < kBones; ++j) {
-        const uint32_t offset = rex::memory::load_and_swap<uint16_t>(base + record + 2 + 4 * (j - 1));
+        const uint32_t offset = rex::memory::load_and_swap<uint16_t>(At(base, record + 2 + 4 * (j - 1)));
         const uint8x16_t lanes = Perm(LoadLeft(base, record + 4 * j), k.weight_fill, k.weight_control);
         const F4 w = vcvtq_n_f32_u32(vreinterpretq_u32_u8(vrev32q_u8(lanes)), 16);
         const F4 b = Transform(Rows(base, ctx.r6.u32 + offset), p);
@@ -249,7 +252,7 @@ void Kernel(PPCContext& ctx, uint8_t* base, void (*game)(PPCContext&, uint8_t*))
   const uint64_t in_lo = ctx.r3.u32, in_hi = in_lo + 32ull * count, out_lo = ctx.r7.u32, out_hi = out_lo + 32ull * count;
   const bool overlap = out_lo < in_hi && in_lo < out_hi;
   const bool check = !overlap && (call < kCheckedFirst || call % kCheckedEvery == 0);
-  uint8_t* const out = base + ctx.r7.u32;
+  uint8_t* const out = rex::memory::GuestPtr(base, ctx.r7.u32);
   thread_local std::vector<uint8_t> mine;
   if (check) {
     mine.resize(size_t(count) * 32);

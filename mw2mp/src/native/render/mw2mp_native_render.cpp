@@ -1428,7 +1428,7 @@ class NativeRenderSystem final : public rex::system::IGraphicsSystem {
       const uint8_t* base_virtual = memory_->virtual_membase();
       const auto read_be = [base_virtual](uint32_t d) {
         uint32_t v = 0;
-        std::memcpy(&v, base_virtual + d, sizeof(v));
+        std::memcpy(&v, base_virtual + d + rex::memory::GuestHostDelta(d), sizeof(v));
         return __builtin_bswap32(v);
       };
       const uint32_t renderer = 0;  // reference-port address 0x82A2D1AC, not BO2

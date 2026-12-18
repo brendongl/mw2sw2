@@ -53,9 +53,26 @@ namespace rex::memory {
 /// Lightweight guest-to-host pointer translation using the memory base.
 /// For hooks and kernel code operating with the base pointer directly.
 /// Same raw arithmetic as recompiled code; no Memory* or heap lookup needed.
+/// On the Switch 2 (REX_ARENA_MEMORY) this folds the 360's mirrored ranges onto
+/// the flat arena (rex_s2_fold_delta in rex/platform.h): use it, or
+/// GuestHostDelta, for every guest address that may be 0x7F000000 or above.
 template <typename T = u8*>
 inline T GuestPtr(u8* base, u32 guest_address) noexcept {
+#if REX_ARENA_MEMORY
+  return reinterpret_cast<T>(base + guest_address + rex_s2_fold_delta(guest_address));
+#else
   return reinterpret_cast<T>(base + guest_address + detail::PhysicalHostOffset(guest_address));
+#endif
+}
+
+/// What a guest address adds on top of base + address on this platform (the
+/// REX_PHYS_HOST_OFFSET of the generated code).
+inline int64_t GuestHostDelta(u32 guest_address) noexcept {
+#if REX_ARENA_MEMORY
+  return rex_s2_fold_delta(guest_address);
+#else
+  return int64_t(detail::PhysicalHostOffset(guest_address));
+#endif
 }
 
 class Memory;
@@ -153,6 +170,14 @@ class BaseHeap {
 
   template <typename T = uint8_t*>
   inline T TranslateRelative(size_t relative_address) const {
+#if REX_ARENA_MEMORY
+    // Switch 2: a heap of guest virtual addresses folds them onto the arena
+    // (the physical heap itself has the physical base and needs no fold).
+    if (fold_) {
+      const uint32_t guest = uint32_t(heap_base_ + relative_address);
+      return reinterpret_cast<T>(membase_ + guest + rex_s2_fold_delta(guest));
+    }
+#endif
     return reinterpret_cast<T>(membase_ + heap_base_ + host_address_offset_ + relative_address);
   }
 
@@ -266,6 +291,7 @@ class BaseHeap {
   uint32_t page_size_;
   uint32_t page_size_shift_ = 0;
   uint32_t host_address_offset_;
+  bool fold_ = false;  // Switch 2: membase_ is the arena and guest virtual addresses fold onto it
   uint32_t unreserved_page_count_ = 0;
   rex::thread::global_critical_region global_critical_region_;
   std::recursive_mutex heap_mutex_;
@@ -385,6 +411,9 @@ class Memory {
   // Note that the contents at the specified host address are big-endian.
   template <typename T = uint8_t*>
   inline T TranslateVirtual(uint32_t guest_address) const {
+#if REX_ARENA_MEMORY
+    return reinterpret_cast<T>(virtual_membase_ + guest_address + rex_s2_fold_delta(guest_address));
+#endif
     uint8_t* host_address = virtual_membase_ + guest_address;
     const auto heap = LookupHeap(guest_address);
     if (heap) {

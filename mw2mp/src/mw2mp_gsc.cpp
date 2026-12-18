@@ -87,11 +87,11 @@ constexpr uint32_t kPsDeltaAngles = 0x60, kPsViewAngles = 0x10C, kPsOffHand = 0x
 constexpr uint32_t kSvBotUserMoveActivateCheck = 0x82263650;  // Player_ActivateHoldCmd's return from SV_IsClientBot
 constexpr int kMaxClients = 18;
 
-uint32_t Load32(uint8_t* base, uint32_t a) { return rex::memory::load_and_swap<uint32_t>(base + a); }
-float LoadF(uint8_t* base, uint32_t a) { return rex::memory::load_and_swap<float>(base + a); }
+uint32_t Load32(uint8_t* base, uint32_t a) { return rex::memory::load_and_swap<uint32_t>(rex::memory::GuestPtr(base, a)); }
+float LoadF(uint8_t* base, uint32_t a) { return rex::memory::load_and_swap<float>(rex::memory::GuestPtr(base, a)); }
 template <typename T>
-void Store(uint8_t* base, uint32_t a, T v) { rex::memory::store_and_swap<T>(base + a, v); }
-const char* GuestStr(uint8_t* base, uint32_t a) { return a ? reinterpret_cast<const char*>(base + a) : ""; }
+void Store(uint8_t* base, uint32_t a, T v) { rex::memory::store_and_swap<T>(rex::memory::GuestPtr(base, a), v); }
+const char* GuestStr(uint8_t* base, uint32_t a) { return a ? rex::memory::GuestPtr<const char*>(base, a) : ""; }
 
 // Guest calls from a hook: scratch memory below the caller's stack pointer (ours as the callee), the callee's frame
 // below that. Locals stay trivially destructible: Scr_Error longjmps over this frame.
@@ -465,10 +465,10 @@ REX_HOOK_RAW(sub_8229F2C8) {
     std::fseek(f, 0, SEEK_SET);
     Guest g(ctx, base);
     const uint32_t buffer = size > 0 ? g.Call32(Hunk_AllocateTempMemoryHighInternal, uint32_t(size) + 1) : 0;
-    const bool ok = buffer && std::fread(base + buffer, 1, size_t(size), f) == size_t(size);
+    const bool ok = buffer && std::fread(rex::memory::GuestPtr(base, buffer), 1, size_t(size), f) == size_t(size);
     std::fclose(f);
     if (ok) {
-      base[buffer + uint32_t(size)] = 0;
+      *rex::memory::GuestPtr(base, buffer + uint32_t(size)) = 0;
       REXLOG_INFO("[gsc] {} from the mod", script);
       ctx.r3.u64 = buffer;
       return;

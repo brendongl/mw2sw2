@@ -20,6 +20,15 @@
 
 #pragma once
 
+// Switch 2 (REX_ARENA_MEMORY, rex/platform.h): the guest 4 GB is one flat arena and the 360's mirrored ranges
+// (0x7F000000, 0x90000000, 0xA0000000 and up) are folded at every access, since kaiHEN lets a homebrew neither map
+// one memory twice nor catch the fault an alias would need. Every guest access below goes through
+// REX_PHYS_HOST_OFFSET, so this one definition covers them all, the MMIO macros of the generated header included.
+#if REX_ARENA_MEMORY
+#undef REX_PHYS_HOST_OFFSET
+#define REX_PHYS_HOST_OFFSET(addr) rex_s2_fold_delta((u32)(addr))
+#endif
+
 #if defined(MW2MP_GUEST_MEMORY_PLAIN)
 
 // The barrier says the asm may read and write all of guest memory (an object as large as the guest's 4 GB, plus the

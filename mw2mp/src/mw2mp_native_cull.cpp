@@ -114,19 +114,22 @@ std::atomic<int64_t> g_last_report{0};
 std::mutex g_check_mutex;  // the scratch arrays are shared by the checks
 uint32_t g_scratch = 0;
 
+// The host address of a guest one: the world's tree and item boxes are zone memory, which can be physical.
+inline const uint8_t* At(const uint8_t* base, uint32_t a) { return base + a + rex::memory::GuestHostDelta(a); }
+inline uint8_t* At(uint8_t* base, uint32_t a) { return rex::memory::GuestPtr(base, a); }
 inline uint32_t Read32(const uint8_t* base, uint32_t a) {
   uint32_t v;
-  std::memcpy(&v, base + a, 4);
+  std::memcpy(&v, At(base, a), 4);
   return __builtin_bswap32(v);
 }
 inline uint16_t Read16(const uint8_t* base, uint32_t a) {
   uint16_t v;
-  std::memcpy(&v, base + a, 2);
+  std::memcpy(&v, At(base, a), 2);
   return __builtin_bswap16(v);
 }
 inline void Write32(uint8_t* base, uint32_t a, uint32_t v) {
   v = __builtin_bswap32(v);
-  std::memcpy(base + a, &v, 4);
+  std::memcpy(At(base, a), &v, 4);
 }
 inline uint64_t NsSince(Clock::time_point t) {
   return uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - t).count());
@@ -135,11 +138,11 @@ inline uint64_t NsSince(Clock::time_point t) {
 inline VI Reverse() { return simde_mm_loadu_si128(reinterpret_cast<const VI*>(rex::ppc::VectorMaskL)); }
 // lvx128: the aligned 16 bytes, in the generated code's register byte order.
 inline VI LoadAligned(const uint8_t* base, uint32_t a) {
-  return simde_mm_shuffle_epi8(simde_mm_load_si128(reinterpret_cast<const VI*>(base + (a & ~15u))), Reverse());
+  return simde_mm_shuffle_epi8(simde_mm_load_si128(reinterpret_cast<const VI*>(At(base, a & ~15u))), Reverse());
 }
 // lvlx128 a | lvrx128 a + 16: the 16 bytes at a, any alignment, in the same byte order.
 inline VI LoadUnaligned(const uint8_t* base, uint32_t a) {
-  return simde_mm_shuffle_epi8(simde_mm_loadu_si128(reinterpret_cast<const VI*>(base + a)), Reverse());
+  return simde_mm_shuffle_epi8(simde_mm_loadu_si128(reinterpret_cast<const VI*>(At(base, a))), Reverse());
 }
 // vspltw128 v, 0 then stvewx128 and lwz: the guest element 0 as a word.
 inline uint32_t Element0(VI v) { return uint32_t(simde_mm_cvtsi128_si32(simde_mm_shuffle_epi32(v, 0xFF))); }
@@ -176,9 +179,9 @@ struct Native {
 };
 
 inline void PrefetchItem(const uint8_t* base, uint32_t box, uint32_t visible) {
-  __builtin_prefetch(base + box);
-  __builtin_prefetch(base + box + 27);
-  __builtin_prefetch(base + visible);
+  __builtin_prefetch(At(base, box));
+  __builtin_prefetch(At(base, box + 27));
+  __builtin_prefetch(At(base, visible));
 }
 
 // Step 3: every item of both lists visible.
@@ -188,14 +191,14 @@ void MarkAll(Native& n, uint32_t node) {
   if (count_a) {
     const uint32_t list = Read32(base, node + 32);
     for (uint32_t i = 0; i < count_a; ++i) {
-      base[n.array_a + Read16(base, list + 2 * i)] = 1;
+      *At(base, n.array_a + Read16(base, list + 2 * i)) = 1;
     }
   }
   const uint32_t count_b = Read16(base, node + 26);
   if (count_b) {
     const uint32_t list = Read32(base, n.world + 72) + uint32_t(Read16(base, node + 28)) * 2;
     for (uint32_t i = 0; i < count_b; ++i) {
-      base[n.array_b + Read16(base, list + 2 * i)] = 1;
+      *At(base, n.array_b + Read16(base, list + 2 * i)) = 1;
     }
   }
 }
@@ -203,7 +206,7 @@ void MarkAll(Native& n, uint32_t node) {
 // One item of a leaf (step 5).
 inline void Item(Native& n, uint32_t box, uint32_t array, uint32_t index, const Plane* planes, uint32_t count) {
   uint8_t* base = n.base;
-  if (base[array + index] != 0) {
+  if (*At(base, array + index) != 0) {
     return;
   }
   const V mid = simde_mm_castsi128_ps(simde_mm_and_si128(LoadUnaligned(base, box), n.k.mask));        // v40
@@ -216,7 +219,7 @@ inline void Item(Native& n, uint32_t box, uint32_t array, uint32_t index, const 
     minimum = simde_mm_min_ps(minimum, simde_mm_dp_ps(planes[i].plane, corner, 0xFF));
   }
   if (Element0(simde_mm_castps_si128(simde_mm_cmpgt_ps(minimum, n.k.keep))) != 0) {
-    base[array + index] = 1;
+    *At(base, array + index) = 1;
   }
 }
 

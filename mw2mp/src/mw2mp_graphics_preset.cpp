@@ -305,7 +305,7 @@ bool SameName(const uint8_t* base, uint32_t guest, const char* name) {
   if (guest < 0x80000000u) {
     return false;
   }
-  const char* s = reinterpret_cast<const char*>(base + guest);
+  const char* s = reinterpret_cast<const char*>(base + guest + rex::memory::GuestHostDelta(guest));
   for (size_t i = 0;; ++i) {
     const char a = s[i] >= 'A' && s[i] <= 'Z' ? char(s[i] + 32) : s[i];
     const char b = name[i] >= 'A' && name[i] <= 'Z' ? char(name[i] + 32) : name[i];
@@ -551,7 +551,7 @@ std::string MapName() {
     return {};
   }
   std::string name;
-  for (const char* s = reinterpret_cast<const char*>(base + text); *s && name.size() < 64; ++s) {
+  for (const char* s = reinterpret_cast<const char*>(base + text + rex::memory::GuestHostDelta(text)); *s && name.size() < 64; ++s) {
     const char c = *s;
     if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_')) {
       return {};  // not a file name: not trusted
@@ -576,7 +576,7 @@ void ScaleScene(PPCContext& ctx, uint8_t* base, void (*setup)(PPCContext&, uint8
   if (scale >= 100) {
     return;
   }
-  uint8_t* const p = base + config;
+  uint8_t* const p = rex::memory::GuestPtr(base, config);
   const uint32_t width = rex::memory::load_and_swap<uint32_t>(p + 8);
   const uint32_t height = rex::memory::load_and_swap<uint32_t>(p + 12);
   const uint32_t scaled_width = std::max(16u, (width * uint32_t(scale) + 800) / 1600 * 16);
@@ -687,7 +687,7 @@ void ChooseModelVersion(PPCContext& ctx, uint8_t* base, void (*game_pick)(PPCCon
   if (animated) {
     mw2mp::gfx_preset::g_animated_picks.fetch_add(1, std::memory_order_relaxed);
   }
-  const uint8_t* const model = base + model_address;
+  const uint8_t* const model = base + model_address + rex::memory::GuestHostDelta(model_address);
   const int lods = int8_t(model[225]);
   const auto limit = [model](int i) { return ModelFloat(model + 64 + 40 * i); };
   const float reach = ModelReach(model);

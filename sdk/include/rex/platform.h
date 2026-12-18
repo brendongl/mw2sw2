@@ -157,3 +157,63 @@ inline constexpr char kPathSeparator = '/';
 #endif  // REX_PLATFORM_WIN32
 
 }  // namespace rex::platform
+
+//=============================================================================
+// Switch 2 (kaiHEN) guest memory: one flat arena, aliases folded in software.
+//
+// Under kaiHEN a homebrew process may only call the SVCs the loader hints
+// (0x01-0x29, 0x2C-0x2D, 0x32-0x36, 0x80 on the kaiHEN of December 2026); the
+// first call outside them ends the process with no exception. None of the
+// allowed ones maps one memory at two addresses, and faults are never handed
+// to the program either. So the Xbox 360's mirrors cannot be views and its
+// page protection cannot trap: the guest 4 GB is one zeroed block of the heap
+// and every access folds the mirrored ranges onto it. Same layout as
+// irolup/rexglue-skate3-nx2 (branch switch2), which runs Skate 3 this way:
+//   arena + [0x00000000, 0x7F000000)  guest virtual (identity)
+//   arena + [0x80000000, 0x90000000)  xex (0x90000000-0x9FFFFFFF folds here)
+//   arena + 0x90000000 + [0, 0x20001000)  physical; the 0x7F000000 window,
+//                                     0xA0000000/0xC0000000 and 0xE0000000
+//                                     (+0x1000, as the 360 maps it) fold here
+//=============================================================================
+#if defined(__SWITCH2__)
+#define REX_PLATFORM_SWITCH2 1
+#define REX_ARENA_MEMORY 1
+#else
+#define REX_PLATFORM_SWITCH2 0
+#define REX_ARENA_MEMORY 0
+#endif
+
+#if REX_ARENA_MEMORY
+#include <stdint.h>
+#define REX_S2_PHYS_BASE 0x90000000ull
+#define REX_S2_ARENA_SIZE (0x90000000ull + 0x20001000ull)
+
+// The mirrored ranges, out of line: GCC would not inline the whole chain into
+// the very large generated functions.
+__attribute__((noinline)) static inline int64_t rex_s2_fold_delta_slow(uint32_t a) {
+  int64_t f;
+  if (a < 0x7F000000u) {
+    f = a;
+  } else if (a < 0x80000000u) {
+    f = (int64_t)REX_S2_PHYS_BASE + (a - 0x7F000000u);
+  } else if (a < 0x90000000u) {
+    f = a;
+  } else if (a < 0xA0000000u) {
+    f = (int64_t)a - 0x10000000;
+  } else if (a < 0xE0000000u) {
+    f = (int64_t)REX_S2_PHYS_BASE + (a & 0x1FFFFFFFu);
+  } else {
+    f = (int64_t)REX_S2_PHYS_BASE + 0x1000 + (a - 0xE0000000u);
+  }
+  return f - (int64_t)a;
+}
+
+// Host address = arena + guest + rex_s2_fold_delta(guest). Guest virtual memory
+// and the xex image (nearly every access) have a delta of 0, kept inline.
+__attribute__((always_inline)) static inline int64_t rex_s2_fold_delta(uint32_t a) {
+  if (__builtin_expect(a < 0x7F000000u || (a - 0x80000000u) < 0x10000000u, 1)) {
+    return 0;
+  }
+  return rex_s2_fold_delta_slow(a);
+}
+#endif

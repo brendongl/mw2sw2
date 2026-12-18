@@ -88,7 +88,16 @@ bool InWindow(void* p, size_t len) {
   if (!base || !p) return false;
   const uintptr_t a = reinterpret_cast<uintptr_t>(p);
   const uintptr_t b = reinterpret_cast<uintptr_t>(base);
+#if REX_ARENA_MEMORY
+  // Switch 2: the heaps still work out host pages as membase + heap base + page
+  // without the fold (BaseHeap::SyncHostPageAccess, EnableAccessCallbacks,
+  // Restore), which reaches past the arena for the physical windows. Those
+  // pointers only come here to be protected or committed, and nothing is done
+  // with them: accept the whole extent of the Xenia window they come from.
+  return a >= b && a + len <= b + 0x120001000ull;
+#else
   return a >= b && a + len <= b + RexGmSize();
+#endif
 }
 
 }  // namespace
@@ -137,6 +146,13 @@ void* AllocFixed(void* base_address, size_t length, AllocationType allocation_ty
                  reinterpret_cast<uintptr_t>(base_address), length);
     return nullptr;
   }
+
+#if REX_ARENA_MEMORY
+  // Switch 2: the whole arena is committed, zeroed and read-write from the start.
+  (void)allocation_type;
+  (void)access;
+  return base_address;
+#endif
 
   if (allocation_type == AllocationType::kReserve) {
     // The whole window was already reserved when the mapping was created. Reserving
@@ -197,6 +213,13 @@ bool DeallocFixed(void* base_address, size_t length, DeallocationType deallocati
     return false;
   }
 
+#if REX_ARENA_MEMORY
+  // Switch 2: nothing is discarded (as on the desktop SDK, a decommitted page
+  // keeps its contents) and nothing is protected.
+  return deallocation_type == DeallocationType::kDecommit ||
+         deallocation_type == DeallocationType::kRelease;
+#endif
+
   // Both Decommit and Release only remove access in this view. See the file
   // header: releasing the backing would remove it from every mirror.
   switch (deallocation_type) {
@@ -209,6 +232,17 @@ bool DeallocFixed(void* base_address, size_t length, DeallocationType deallocati
 }
 
 bool Protect(void* base_address, size_t length, PageAccess access, PageAccess* out_old_access) {
+#if REX_ARENA_MEMORY
+  // Switch 2: no page protection (kaiHEN allows no SVC that changes it, and a
+  // fault would never reach us anyway). Every page stays read-write.
+  (void)base_address;
+  (void)length;
+  (void)access;
+  if (out_old_access) {
+    *out_old_access = PageAccess::kReadWrite;
+  }
+  return true;
+#endif
   if (out_old_access) {
     *out_old_access = PageAccess::kNoAccess;
   }

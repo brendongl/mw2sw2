@@ -161,7 +161,7 @@ bool ClientInGame() {
     return false;  // the campaign: a level is loading or none is loaded (mw2sp_game_remap.h)
   }
 #endif
-  return dvar && base[dvar + 12] != 0;
+  return dvar && *rex::memory::GuestPtr(base, dvar + 12) != 0;
 }
 // mw2nx: false. FrontEnd() arms BO2's campaign front-end shortcuts (mw2mp_native_front_end_no_prepass and _reuse);
 // answered true, they ran in matches: the prepass skip dropped every colour-masked depth-writing draw, MW2's sun
