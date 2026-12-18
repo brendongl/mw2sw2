@@ -28,6 +28,11 @@ you play, and a Vulkan renderer of its own draws the game through Mesa's NVK dri
 > Every step that reads your files writes into folders the repository ignores; what it produces is yours alone and must
 > not be shared.
 
+> [!NOTE]
+> **MW2SW2 (this fork, branch `mw2sw2`):** a native **Switch 2** build with ounce-devkit (kaiHEN homebrew), plus
+> split screen with bots, a Game Setup → BOTS screen and a trimmed main menu. Status, what changed and how to build it:
+> [docs/switch2.md](docs/switch2.md). Everything else here is upstream MW2NX by kyokoxdev.
+
 ## Contents
 
 [Features](#features) · [Installing](#installing) · [Playing](#playing) · [Script mods](#script-mods) ·
