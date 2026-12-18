@@ -23,6 +23,7 @@
 // Only the syscall header: switch.h drags typedefs that collide with rex.
 extern "C" {
 #include <switch/types.h>
+#include <switch.h>
 // libnx runtime internals used for the exit below.
 extern u32 __nx_applet_exit_mode;
 NX_NORETURN void __libnx_exit(int rc);
@@ -77,6 +78,25 @@ int main(int argc, char* argv[]) {
   argv = args.data();
 
   RexBootMark("main: start");
+#if defined(__SWITCH2__)
+  {
+    // Which SVCs the loader lets this process call. kaiHEN ends the process at the first call outside this
+    // list, with no exception and no crash report of ours (aw-nx2 runtime/switch/guest_memory_switch.cpp).
+    u64 hinted[3] = {};
+    for (unsigned svc = 0; svc < 0xC0; svc++)
+      if (envIsSyscallHinted(svc)) hinted[svc / 64] |= 1ull << (svc % 64);
+    char line[160];
+    snprintf(line, sizeof line, "svc hints 00-3f %016llx 40-7f %016llx 80-bf %016llx; 73 %d 74 %d 75 %d 77 %d",
+             (unsigned long long)hinted[0], (unsigned long long)hinted[1], (unsigned long long)hinted[2],
+             envIsSyscallHinted(0x73), envIsSyscallHinted(0x74), envIsSyscallHinted(0x75), envIsSyscallHinted(0x77));
+    RexBootMark(line);
+    if (FILE* probe = fopen("sdmc:/switch/mw2mp/svc_probe", "rb")) {
+      fclose(probe);
+      RexBootMark("svc_probe: clean exit before any runtime set-up");
+      return 0;
+    }
+  }
+#endif
   auto remaining = rex::cvar::Init(argc, argv);
   rex::cvar::ApplyEnvironment();
   rex::InitLoggingEarly();
