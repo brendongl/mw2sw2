@@ -366,7 +366,21 @@ bool RexSwitchSetCurrentThreadCoreMask(uint64_t mask) {
   return R_SUCCEEDED(svcSetThreadCoreMask(h, preferred, u32(new_mask)));
 }
 
+#if defined(__SWITCH2__)
+extern "C" {
+#include <switch2/memory/heap.h>
+}
+#endif
+
 void RexSwitchHeapStats(uint64_t* used, uint64_t* available) {
+#if defined(__SWITCH2__)
+  // libounce's malloc is mimalloc over its own heap: newlib's mallinfo and sbrk say nothing of it (they read 0, and
+  // the I/O range cache shed itself to nothing at the first check on the console, 19 Dec).
+  const uint64_t total = heapGetTotalSize(), free_bytes = heapGetFreeSize();
+  *used = total > free_bytes ? total - free_bytes : 0;
+  *available = free_bytes;
+  return;
+#endif
   extern char* fake_heap_end;  // libnx: the end of the heap newlib's sbrk hands out
   const struct mallinfo info = mallinfo();
   const uintptr_t brk = uintptr_t(sbrk(0));
