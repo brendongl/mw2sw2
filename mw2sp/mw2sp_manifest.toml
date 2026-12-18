@@ -2,7 +2,7 @@
 
 [project]
 name = "mw2sp"
-sdk_version = "0.10.0"
+sdk_version = "1.0.0"
 game_root = "../work/load_tu6"
 
 [entrypoint]

@@ -1,0 +1,76 @@
+From ad737b561b6f9e0e0e7dae4b252770d1d75c0c99 Mon Sep 17 00:00:00 2001
+From: AkuBot <akubot@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 01:11:19 +0700
+Subject: [PATCH] ps5_menus: MW2_MENUS_TARGET=switch for MW2NX/MW2SW2
+
+Split Screen keeps its name; ui makes only Game Setup's BOTS and its bot
+settings (no DISPLAY, sign-in screen as it is).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ mapport/examples/ps5_menus.rs | 28 ++++++++++++++++++++++++++--
+ 1 file changed, 26 insertions(+), 2 deletions(-)
+
+diff --git a/mapport/examples/ps5_menus.rs b/mapport/examples/ps5_menus.rs
+index 2b804d9..23f6f68 100644
+--- a/mapport/examples/ps5_menus.rs
++++ b/mapport/examples/ps5_menus.rs
+@@ -6,6 +6,10 @@
+ //!   ps5_menus ui <ui_mp.ff> <out.ff>          Game Setup's BOTS and the bot settings it opens,
+ //!                                             Options' DISPLAY, the sign-in screen without save devices
+ //!   ps5_menus list <file.ff>                  every menu of its menu lists
++//!
++//! MW2_MENUS_TARGET=switch (the Switch and Switch 2 ports, MW2NX/MW2SW2): Split Screen keeps its
++//! name, and ui makes only Game Setup's BOTS and its bot settings (no DISPLAY, which sets the PS5
++//! renderer's dvars, and the sign-in screen as it is).
+ use mw2_mapport::reader::{self, WriteOptions};
+ use mw2_mapport::tree::{self, FOLLOWING, Memo, Node, NodeId, Roots, Store, Tree};
+ use mw2_mapport::{fastfile, patch, port, rules};
+@@ -402,6 +406,10 @@ fn write(st: &mut Store, tree: &Tree, out: &Path) -> Res<()> {
+ // The multiplayer's main menu (patch_mp.ff, title update 6): no Download Content, Xbox LIVE or
+ // Main Menu (the campaign, which this port does not start), and Split Screen called Play
+ // Locally, the first button and the one focused.
++fn for_switch() -> bool {
++    std::env::var("MW2_MENUS_TARGET").is_ok_and(|v| v == "switch")
++}
++
+ fn main_menu(st: &mut Store, tree: &Tree) -> Res<()> {
+     let (menu, _) = patch::find_asset(st, tree, "menu", "main")?;
+     println!("menu main");
+@@ -417,8 +425,10 @@ fn main_menu(st: &mut Store, tree: &Tree) -> Res<()> {
+     if !(badge == live - 1 && line == options - 1 && local == live + 1 && link == local + 1) {
+         return Err("the main menu is not laid out as title update 6's".into());
+     }
+-    let it = item(st, menu, local)?;
+-    set_text(st, it, "text", "PLAY LOCALLY")?;
++    if !for_switch() {
++        let it = item(st, menu, local)?;
++        set_text(st, it, "text", "PLAY LOCALLY")?;
++    }
+     let window = st.sub(menu, "window")?;
+     let rect = st.sub(window, "rect")?;
+     let origin = st.f(rect, "y")?;
+@@ -732,6 +742,20 @@ fn setup_title(st: &mut Store, tree: &Tree) -> Res<()> {
+ 
+ fn ui(st: &mut Store, tree: &Tree) -> Res<()> {
+     game_setup(st, tree)?;
++    if for_switch() {
++        let (rules, _) = patch::find_asset(st, tree, "menu", "settings_quick_dm")?;
++        let (choices, _) = patch::find_asset(st, tree, "menu", "settings_quick_dm_@mpui_rules_time_limit")?;
++        let (list, _) = patch::find_asset(st, tree, "menufile", "ui_mp/menus.txt")?;
++        println!("new menus");
++        let settings = settings();
++        let screen = rules_screen(st, rules, "settings_bots", "BOTS", "Bots", &settings, "")?;
++        list_add(st, list, screen)?;
++        for (row, setting) in settings.iter().enumerate() {
++            let popup = choice_popup(st, choices, setting, row)?;
++            list_add(st, list, popup)?;
++        }
++        return Ok(());
++    }
+     setup_title(st, tree)?;
+     let (rules, _) = patch::find_asset(st, tree, "menu", "settings_quick_dm")?;
+     let (choices, _) = patch::find_asset(st, tree, "menu", "settings_quick_dm_@mpui_rules_time_limit")?;
+-- 
+2.43.0
+

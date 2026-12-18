@@ -552,3 +552,47 @@ REX_HOOK_RAW(sub_822A36E8) {
   CloseStream();
   __imp__sub_822A36E8(ctx, base);
 }
+
+// --- The mod's settings: mods/<name>/mp.cfg ------------------------------------------------------------------------
+// As mw2-ps5's mods (src/hooks/mods.rs, runtime/mods.rs): Com_Init (sub_82282500) is the engine's start, once, before
+// its first frame; it queues default_mp.cfg and the rest. Each line of the mod's mp.cfg is queued after it returns, into
+// local client 0's buffer (Cbuf_AddText sub_82275C60), so the mod's settings run in that first frame and decide over the
+// title's. Bot Warfare's mp.cfg sets its dvars and the ui_bots_* dvars Game Setup's BOTS screen shows before any match
+// has run its scripts (tools/build_menus.sh). `set` makes a dvar the title has not made yet.
+REX_EXTERN(__imp__sub_82282500);  // Com_Init
+REX_EXTERN(__imp__sub_82275C60);  // Cbuf_AddText(localClientNum, text)  call only
+
+REX_HOOK_RAW(sub_82282500) {
+  __imp__sub_82282500(ctx, base);
+  char path[512];
+  FILE* f = ModPath("mp.cfg", path) ? std::fopen(path, "r") : nullptr;
+  if (!f) {
+    return;
+  }
+  const PPCContext saved = ctx;
+  const uint32_t sp = saved.r1.u32;
+  const uint32_t scratch = (sp - 0x200) & ~0xFu;  // the line, below the caller's frame
+  char line[256];
+  int queued = 0;
+  while (std::fgets(line, sizeof(line), f)) {
+    size_t n = std::strlen(line);
+    while (n && (line[n - 1] == '\n' || line[n - 1] == '\r' || line[n - 1] == ' ' || line[n - 1] == '\t')) --n;
+    size_t start = 0;
+    while (start < n && (line[start] == ' ' || line[start] == '\t')) ++start;
+    if (start == n || line[start] == '#' || (line[start] == '/' && start + 1 < n && line[start + 1] == '/')) continue;
+    char* dst = reinterpret_cast<char*>(rex::memory::GuestPtr(base, scratch));
+    const size_t len = n - start;
+    std::memcpy(dst, line + start, len);
+    dst[len] = '\n';
+    dst[len + 1] = '\0';
+    ctx = saved;
+    ctx.r1.u64 = (sp - 0x400) & ~0xFu;
+    ctx.r3.u64 = 0;
+    ctx.r4.u64 = scratch;
+    __imp__sub_82275C60(ctx, base);  // Cbuf_AddText, call only
+    ++queued;
+  }
+  std::fclose(f);
+  ctx = saved;
+  REXLOG_INFO("[gsc] {}: {} settings queued", path, queued);
+}

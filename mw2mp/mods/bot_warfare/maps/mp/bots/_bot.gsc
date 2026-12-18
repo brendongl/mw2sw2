@@ -77,14 +77,24 @@ init()
 		setdvar( "bots_manage_fill_spec", true ); // to count for fill if player is on spec team
 	}
 	
+	if ( getdvar( "ui_bots_count" ) == "" )
+	{
+		setdvar( "ui_bots_count", "map" ); // MW2NX/MW2SW2: Game Setup's BOTS screen shows "Fill the Map"
+	}
+	
+	if ( getdvar( "ui_bots_team" ) == "" )
+	{
+		setdvar( "ui_bots_team", "mixed" ); // MW2NX/MW2SW2: Game Setup's BOTS screen
+	}
+	
 	if ( getdvar( "bots_manage_fill_mode" ) == "" )
 	{
-		setdvar( "bots_manage_fill_mode", 0 ); // fill mode, 0 adds everyone, 1 just bots, 2 maintains at maps, 3 is 2 with 1
+		setdvar( "bots_manage_fill_mode", 2 ); // fill mode, 0 adds everyone, 1 just bots, 2 maintains at maps, 3 is 2 with 1 (MW2NX/MW2SW2: 2, bots by default)
 	}
 	
 	if ( getdvar( "bots_manage_fill_kick" ) == "" )
 	{
-		setdvar( "bots_manage_fill_kick", false ); // kick bots if too many
+		setdvar( "bots_manage_fill_kick", true ); // kick bots if too many (MW2NX/MW2SW2: true)
 	}
 	
 	if ( getdvar( "bots_manage_fill_watchplayers" ) == "" )

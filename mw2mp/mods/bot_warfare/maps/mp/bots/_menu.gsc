@@ -14,7 +14,7 @@ init()
 {
 	if ( getdvar( "bots_main_menu" ) == "" )
 	{
-		setdvar( "bots_main_menu", true );
+		setdvar( "bots_main_menu", false ); // MW2NX/MW2SW2: Game Setup's BOTS screen replaces the D-pad menu
 	}
 	
 	if ( !getdvarint( "bots_main_menu" ) )
