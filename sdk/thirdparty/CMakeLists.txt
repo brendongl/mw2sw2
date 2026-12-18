@@ -301,7 +301,12 @@ set(SDL_DUMMYVIDEO OFF CACHE BOOL "" FORCE)
 # one in use stays a runtime choice.
 if(UNIX AND NOT APPLE)
     set(SDL_X11               ON  CACHE BOOL "" FORCE)
-    set(SDL_WAYLAND           ON  CACHE BOOL "" FORCE)
+    # MW2SW2: hosts with an older Wayland (Ubuntu 24.04) build the host tools with -DMW2SW2_HOST_NO_WAYLAND=ON.
+    if(MW2SW2_HOST_NO_WAYLAND)
+        set(SDL_WAYLAND       OFF CACHE BOOL "" FORCE)
+    else()
+        set(SDL_WAYLAND       ON  CACHE BOOL "" FORCE)
+    endif()
     set(SDL_ALSA              ON  CACHE BOOL "" FORCE)
     set(SDL_ALSA_SHARED       ON  CACHE BOOL "" FORCE)
     set(SDL_PULSEAUDIO        ON  CACHE BOOL "" FORCE)
