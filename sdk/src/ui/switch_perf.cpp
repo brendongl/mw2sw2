@@ -52,6 +52,7 @@
 
 #include "rex/ui/switch_apm.h"
 #include "rex/ui/switch_saltynx.h"
+extern "C" void RexBootMark(const char* what);  // switch_crash_hooks.c (MW2SW2 boot checkpoints)
 #include "rex/ui/switch_sysclk.h"
 
 extern "C" {
@@ -964,6 +965,7 @@ struct TicOverlay {
 };
 
 void ProfilerMain(void*) {
+  RexBootMark("profiler thread: start");
   const u64 tick_freq = armGetSystemTickFreq();
 
   /*
@@ -976,6 +978,7 @@ void ProfilerMain(void*) {
   TicOverlay overlay;
   const u64 start = armGetSystemTick();
   overlay.Boot(start);
+  RexBootMark("profiler thread: overlay boot done");
   const u64 warmup = (kStartDelayNs / 1000000ULL) * tick_freq / 1000ULL;
   while (armGetSystemTick() - start < warmup) {
     __real_svcSleepThread(kPassiveIntervalNs);
@@ -1099,6 +1102,7 @@ void ProfilerMain(void*) {
 
 /* Priority 102: after switch_crash_hooks.c, before the SDK. */
 __attribute__((constructor(102))) void StartProfiler() {
+  RexBootMark("ctor StartProfiler");
   g_base = reinterpret_cast<u64>(&_start);
   MemoryInfo mi;
   u32 page_info = 0;
@@ -1110,10 +1114,34 @@ __attribute__((constructor(102))) void StartProfiler() {
   std::strncpy(g_slots[0].name, "main (UI)", sizeof(g_slots[0].name) - 1);
   // 0x2A: above everything in the game (audio runs at 0x2B), so the samples
   // are taken on time. It sleeps almost all the time.
-  if (R_SUCCEEDED(__real_threadCreate(&g_thread, ProfilerMain, nullptr, nullptr, 0x10000, 0x2A,
-                                      -2))) {
+#if defined(__SWITCH2__)
+  // MW2SW2: no profiler thread on Switch 2 for now (its overlay needs SaltyNX, which Switch 2 lacks; first launches
+  // died right after this thread started). The counters above still work; only the sampling thread is off.
+  RexBootMark("ctor StartProfiler: thread skipped on Switch 2");
+  return;
+#endif
+  const Result prc = __real_threadCreate(&g_thread, ProfilerMain, nullptr, nullptr, 0x10000, 0x2A, -2);
+  if (R_SUCCEEDED(prc)) {
     threadStart(&g_thread);
+    RexBootMark("ctor StartProfiler: thread started");
+  } else {
+    RexBootMark("ctor StartProfiler: threadCreate failed");
   }
+}
+
+// MW2SW2 boot checkpoint: the last static constructor to run.
+__attribute__((constructor(65535))) void RexBootMarkCtorsDone() {
+  RexBootMark("ctors: all done");
+#if defined(__SWITCH2__)
+  // MW2SW2 diagnostics: with sdmc:/switch/mw2mp/exc_test present, fault on purpose to see whether exceptions reach
+  // __libnx_exception_handler (it writes an "EXC" line to boot.txt).
+  if (FILE* f = std::fopen("sdmc:/switch/mw2mp/exc_test", "r")) {
+    std::fclose(f);
+    RexBootMark("exc_test: faulting on purpose");
+    *reinterpret_cast<volatile int*>(8) = 1;
+    RexBootMark("exc_test: survived the fault (handler returned)");
+  }
+#endif
 }
 
 }  // namespace

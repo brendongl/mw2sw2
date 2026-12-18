@@ -26,6 +26,7 @@ extern "C" {
 // libnx runtime internals used for the exit below.
 extern u32 __nx_applet_exit_mode;
 NX_NORETURN void __libnx_exit(int rc);
+void RexBootMark(const char* what);  // switch_crash_hooks.c (MW2SW2 boot checkpoints)
 }
 
 namespace {
@@ -49,6 +50,7 @@ namespace {
 // (read from libnx's _appletCleanup in the linked binary). __libnx_exit runs
 // that path after closing the services, without returning to hbloader.
 [[noreturn]] void ExitProcess(int result) {
+  RexBootMark(result ? "ExitProcess: failure" : "ExitProcess: 0");
   REXLOG_INFO("Switch: exiting process ({})", result);
   rex::FlushLogging();
   std::fflush(nullptr);
@@ -74,17 +76,21 @@ int main(int argc, char* argv[]) {
   argc = static_cast<int>(args.size()) - 1;
   argv = args.data();
 
+  RexBootMark("main: start");
   auto remaining = rex::cvar::Init(argc, argv);
   rex::cvar::ApplyEnvironment();
   rex::InitLoggingEarly();
+  RexBootMark("main: cvars + early logging");
 
   int result;
   {
     rex::ui::SwitchWindowedAppContext app_context;
     if (!app_context.Initialize()) {
+      RexBootMark("main: app_context.Initialize FAILED");
       ExitProcess(EXIT_FAILURE);
     }
 
+    RexBootMark("main: app_context ok");
     std::unique_ptr<rex::ui::WindowedApp> app = rex::ui::GetWindowedAppCreator()(app_context);
 
     // Match remaining positional args to the app's expected options.
@@ -96,7 +102,9 @@ int main(int argc, char* argv[]) {
     }
     app->SetParsedArguments(std::move(parsed));
 
+    RexBootMark("main: OnInitialize start");
     const bool initialized = app->OnInitialize();
+    RexBootMark(initialized ? "main: OnInitialize ok" : "main: OnInitialize FAILED");
     if (!initialized) {
       REXLOG_ERROR("Switch: app initialization failed");
     }

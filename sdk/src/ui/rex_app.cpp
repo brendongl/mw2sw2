@@ -100,12 +100,21 @@ system::AchievementManager& ReXApp::achievements() const {
   return runtime_->kernel_state()->achievements();
 }
 
+#if defined(__SWITCH__)
+extern "C" void RexBootMark(const char* what);  // switch_crash_hooks.c (MW2SW2 boot checkpoints)
+#define REX_BOOT(x) RexBootMark(x)
+#else
+#define REX_BOOT(x) ((void)0)
+#endif
+
 bool ReXApp::OnInitialize() {
+  REX_BOOT("init: SetupEnvironment");
   if (!SetupEnvironment())
     return false;
+  REX_BOOT("init: SetupPresentation");
   if (!SetupPresentation())
     return false;
-
+  REX_BOOT("init: OnFinalizePaths");
   auto paths = OnFinalizePaths(resolved_defaults_, MakeResumeCallback());
   if (!paths) {
     // Async: consumer will invoke resume when ready. OnInitialize returns
@@ -113,9 +122,12 @@ bool ReXApp::OnInitialize() {
     return true;
   }
 
+  REX_BOOT("init: ConstructRuntime");
   if (!ConstructRuntime(*paths))
     return false;
+  REX_BOOT("init: LaunchModule");
   LaunchModule();
+  REX_BOOT("init: LaunchModule returned");
   return true;
 }
 
@@ -253,7 +265,9 @@ bool ReXApp::ConstructRuntime(const PathConfig& paths) {
     runtime_->set_imgui_drawer(imgui_drawer_.get());
   }
 
+  REX_BOOT("runtime: Setup");
   auto status = runtime_->Setup(ppc_info_, std::move(config_));
+  REX_BOOT(XFAILED(status) ? "runtime: Setup FAILED" : "runtime: Setup ok");
   if (XFAILED(status)) {
     REXLOG_ERROR("Runtime setup failed: {:08X}", status);
     return false;
@@ -358,7 +372,9 @@ bool ReXApp::SetupPresentation() {
   }
 
   if (config_.graphics) {
+    REX_BOOT("present: graphics SetupPresentation");
     X_STATUS status = config_.graphics->SetupPresentation(&app_context());
+    REX_BOOT("present: graphics SetupPresentation returned");
     if (XFAILED(status)) {
       REXLOG_ERROR("Graphics presentation setup failed: {:08X}", status);
       return false;
@@ -366,6 +382,7 @@ bool ReXApp::SetupPresentation() {
   }
 
   // Create window
+  REX_BOOT("present: Window::Create");
   window_ = rex::ui::Window::Create(app_context(), GetName(), 1280, 720);
   if (!window_) {
     REXLOG_ERROR("Failed to create window");
@@ -387,7 +404,9 @@ bool ReXApp::SetupPresentation() {
       window_->SetFullscreen(rex::string::from_string<bool>(value, false));
     }
   });
+  REX_BOOT("present: window Open");
   window_->Open();
+  REX_BOOT("present: window opened");
 
   auto* graphics_system = config_.graphics.get();
   if (graphics_system && graphics_system->presenter()) {
@@ -395,10 +414,13 @@ bool ReXApp::SetupPresentation() {
     auto* presenter = graphics_system->presenter();
     auto* provider = graphics_system->provider();
     if (provider) {
+      REX_BOOT("present: CreateImmediateDrawer");
       immediate_drawer_ = provider->CreateImmediateDrawer();
       if (immediate_drawer_) {
         immediate_drawer_->SetPresenter(presenter);
+        REX_BOOT("present: SetupOverlays");
         SetupOverlays(presenter, immediate_drawer_.get());
+        REX_BOOT("present: overlays done");
       }
     }
     window_->SetPresenter(presenter);

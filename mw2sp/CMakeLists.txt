@@ -93,4 +93,5 @@ endif()
 
 # sdmc:/switch/mw2sp/mw2sp.nro (hbmenu shows one NRO per folder): falls back to sdmc:/switch/mw2mp's game/, update/
 # and user/ folders (mw2mp/src/mw2mp_app.h); mw2sp_shaders.spvpack/.spvidx beside the NRO.
-rexglue_switch_add_nro(mw2sp NAME "mw2nx campaign" AUTHOR "kyokoxdev" VERSION "0.0.1")
+rexglue_switch_add_nro(mw2sp NAME "MW2SW2 Campaign" AUTHOR "kyokoxdev (MW2SW2 Switch 2 build)" VERSION "1.0.3-sw2.1"
+    ICON "${CMAKE_CURRENT_SOURCE_DIR}/../mw2mp/icon_mw2sw2.jpg")

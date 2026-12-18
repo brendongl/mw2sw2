@@ -130,6 +130,7 @@ static_assert(REX_EXC_SLOTS == 8, "the assembly compares against 8 by hand");
  * the frame and the live registers to __nx_exceptiondump, and return from the kernel to
  * RexExceptionReturnEntry on the exception stack with x0 pointing to the dump.
  */
+#if !defined(__SWITCH2__)  // MW2SW2: on Switch 2 libounce's own entry (exception.s) calls __libnx_exception_handler
 __asm__(".text\n"
         ".balign 4\n"
         ".global __libnx_exception_entry\n"
@@ -328,6 +329,7 @@ __asm__(".text\n"
         "    bl   svcBreak\n"
         "    b    .\n"
         ".size RexExceptionReturnEntry, .-RexExceptionReturnEntry\n");
+#endif  // !__SWITCH2__
 
 /*
  * A fault this early can send the game back to the HOME menu with no error on screen, no Atmosphere
@@ -795,7 +797,19 @@ void ExceptionHandler::Uninstall(Handler fn, void* data) {
  * ExceptionHandler::Install, which the MMIO handler references strongly, so the whole object comes
  * in. If it is ever split out, it has to go directly into the executable, like runtime_switch.cpp.
  */
+extern "C" void RexBootMark(const char* what);  // switch_crash_hooks.c (MW2SW2 boot checkpoints)
 extern "C" void __libnx_exception_handler(ThreadExceptionDump* ctx) {
+#if defined(__SWITCH2__)
+  // MW2SW2: the first few exceptions are written down, to see whether they reach this handler on Switch 2.
+  static int seen = 0;
+  if (seen < 6) {
+    ++seen;
+    char line[160];
+    snprintf(line, sizeof(line), "EXC desc=0x%x pc=0x%llx far=0x%llx esr=0x%x", ctx->error_desc,
+             (unsigned long long)ctx->pc.x, (unsigned long long)ctx->far.x, ctx->esr);
+    RexBootMark(line);
+  }
+#endif
   rex::arch::HandleSwitchException(ctx);
 }
 

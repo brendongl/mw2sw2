@@ -15,6 +15,8 @@
 #include <mutex>
 #include <vector>
 
+extern "C" void RexBootMark(const char* what);  // switch_crash_hooks.c (MW2SW2 boot checkpoints)
+
 namespace {
 
 constexpr size_t kPageSize  = 0x1000;
@@ -152,7 +154,11 @@ void ReceiveProcessHandle(void* arg) {
 }
 
 Handle FetchProcessHandle() {
-    if (envGetOwnProcessHandle() != INVALID_HANDLE) return envGetOwnProcessHandle();
+    if (envGetOwnProcessHandle() != INVALID_HANDLE) {
+        RexBootMark("gm: own process handle from the loader");
+        return envGetOwnProcessHandle();
+    }
+    RexBootMark("gm: NO process handle from the loader: IPC fallback");
     HandleBox box;
     Handle client = INVALID_HANDLE;
     const char* step = "svcCreateSession";
@@ -425,16 +431,19 @@ uint8_t* RexGmInit(size_t size) {
     std::lock_guard<std::mutex> lock(s.mutex);
     if (s.base) return s.base;
 
+    RexBootMark("gm: RexGmInit start");
     virtmemLock();
     s.base = static_cast<uint8_t*>(virtmemFindAslr(size, kBlockSize));
     if (s.base) s.reservation = virtmemAddReservation(s.base, size);
     virtmemUnlock();
+    RexBootMark(s.base ? "gm: guest address space reserved" : "gm: virtmemFindAslr FAILED");
     /*
      * The process handle now, outside virtmemLock: on an installed program fetching it creates a thread, and
      * threadCreate takes virtmemLock for the stack. The commit path calls Proc() under that lock (it is not
      * recursive), which hung the first call there (runs mw2sp_004 and mw2sp_006, black screen).
      */
     Proc();
+    RexBootMark("gm: Proc() returned");
 
     if (!s.base || !s.reservation) {
         s.base = nullptr;

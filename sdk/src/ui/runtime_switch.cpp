@@ -54,7 +54,9 @@ namespace {
   RexSwitchCrashEnd(MAKERESULT(Module_Libnx, 104));
 }
 
+extern "C" void RexBootMark(const char* what);
 __attribute__((constructor(101))) void RexSwitchInstallTerminate() {
+  RexBootMark("ctor RexSwitchInstallTerminate");
   std::set_terminate(RexSwitchTerminate);
 }
 

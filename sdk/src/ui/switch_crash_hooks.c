@@ -42,6 +42,26 @@ const char* RexSwitchLogDir(void) {
     return g_rex_log_dir;
 }
 
+
+/* MW2SW2 boot checkpoints: one line per start-up stage, appended to <NRO folder>/logs/boot.txt (opened and closed
+ * each time, so a crash right after still leaves the line). Diagnostics for the first Switch 2 launches. */
+void RexBootMark(const char* what) {
+    char path[FS_MAX_PATH];
+    const char* nro = (__system_argc >= 1 && __system_argv && __system_argv[0]) ? __system_argv[0] : NULL;
+    const char* slash = nro ? strrchr(nro, '/') : NULL;
+    if (slash) {
+        const char* device = strchr(nro, ':') ? "" : "sdmc:";
+        snprintf(path, sizeof(path), "%s%.*slogs/boot.txt", device, (int)(slash - nro + 1), nro);
+    } else {
+        snprintf(path, sizeof(path), "sdmc:/switch/mw2sw2-boot.txt");
+    }
+    FILE* f = fopen(path, "a");
+    if (!f) return;
+    u64 ticks = armGetSystemTick();
+    fprintf(f, "%llu %s\n", (unsigned long long)(ticks / 19200ull), what);
+    fclose(f);
+}
+
 static void RexSwitchInitLogDir(void) {
     char installed[64];
     const char* nro = NULL;
@@ -147,9 +167,24 @@ static void RexSwitchExitHook(void) {
  * SDK, which can also die. The SD is already mounted: __appInit runs before the
  * constructors.
  */
+#if defined(__SWITCH2__)
+/* MW2SW2: kaiHEN may hold the game process as a debugger. libounce's exception entry then hands every fault back to
+ * the kernel unhandled unless this is set, and the game's page-fault mapping cannot work. */
+u32 __nx_exception_ignoredebug = 1;
+#endif
+
 __attribute__((constructor(101)))
 static void RexSwitchCrashHooksInit(void) {
+    RexBootMark("ctor101 crash hooks: start");
+    {
+        u64 dbg = 0;
+        Result rc = svcGetInfo(&dbg, (InfoType)8 /* IsCurrentProcessBeingDebugged */, INVALID_HANDLE, 0);
+        char line[96];
+        snprintf(line, sizeof(line), "process being debugged: %llu (rc 0x%x)", (unsigned long long)dbg, rc);
+        RexBootMark(line);
+    }
     RexSwitchInitLogDir();
+    RexBootMark(g_rex_log_dir);
     char path_str[FS_MAX_PATH];
     snprintf(path_str, sizeof(path_str), "%srex_stderr.log", g_rex_log_dir);
     char previous[FS_MAX_PATH];
@@ -158,6 +193,10 @@ static void RexSwitchCrashHooksInit(void) {
     rename(path_str, previous);
     if (freopen(path_str, "w", stderr)) {
         setvbuf(stderr, NULL, _IONBF, 0);
+        RexBootMark("stderr -> rex_stderr.log ok");
+    } else {
+        RexBootMark("stderr freopen FAILED");
     }
     atexit(RexSwitchExitHook);
+    RexBootMark("ctor101 crash hooks: done");
 }

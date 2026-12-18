@@ -69,4 +69,5 @@ if(MW2MP_PGO)
 endif()
 
 # sdmc:/switch/mw2mp/mw2mp.nro + game/ + update/ + user/ (src/mw2mp_app.h).
-rexglue_switch_add_nro(mw2mp NAME "mw2nx" AUTHOR "kyokoxdev" VERSION "0.0.1")
+rexglue_switch_add_nro(mw2mp NAME "MW2SW2 Multiplayer" AUTHOR "kyokoxdev (MW2SW2 Switch 2 build)" VERSION "1.0.3-sw2.1"
+    ICON "${CMAKE_CURRENT_SOURCE_DIR}/icon_mw2sw2.jpg")

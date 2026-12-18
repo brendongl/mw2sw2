@@ -10,6 +10,13 @@
 # REXGLUE_SWITCH_NVK_SDK pointing at the Mesa Horizon SDK.
 #==========================================================
 include_guard(GLOBAL)
+# MW2SW2: libounce (Switch 2) stands in for libnx when the toolchain sets REXGLUE_SWITCH2;
+# REXGLUE_SWITCH_NVK_SDK then names OunceVK's portlibs/switch2 (its lib/libvulkan.a links libouncevk).
+if(REXGLUE_SWITCH2)
+    set(REXGLUE_SWITCH_LIBNX_DIR "${DEVKITPRO}/libounce")
+else()
+    set(REXGLUE_SWITCH_LIBNX_DIR "${DEVKITPRO}/libnx")
+endif()
 
 set(REXGLUE_SWITCH_NVK_SDK "" CACHE PATH
     "portlibs/switch directory of the Mesa Horizon SDK (static NVK driver)")
@@ -30,7 +37,7 @@ if(NOT TARGET rex::nvk)
     target_link_directories(rexglue_switch_nvk INTERFACE
         "${REXGLUE_SWITCH_NVK_SDK}/lib"
         "${DEVKITPRO}/portlibs/switch/lib"
-        "${DEVKITPRO}/libnx/lib")
+        "${REXGLUE_SWITCH_LIBNX_DIR}/lib")
     target_link_libraries(rexglue_switch_nvk INTERFACE
         vulkan expat zstd z nx
         vulkan expat zstd z nx
@@ -61,6 +68,9 @@ if(NOT TARGET rexglue_switch_startup)
         "${CMAKE_CURRENT_LIST_DIR}/../src/ui/switch_apm.cpp"
         # Shader compile threads: a lock-free cache of small blocks, and a spinning malloc lock.
         "${CMAKE_CURRENT_LIST_DIR}/../src/ui/switch_malloc.cpp")
+    if(REXGLUE_SWITCH2)
+        target_sources(rexglue_switch_startup PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../src/ui/switch2_ouncevk_shims.c")
+    endif()
     # switch_perf.cpp registers every thread (the profiler needs their handles)
     # by wrapping libnx's threadCreate/threadClose, which pthread goes through.
     # It also counts the libnx calls that cost IPC or walk memory (fences,
@@ -139,7 +149,7 @@ function(rexglue_switch_add_nro target_name)
         endif()
     endif()
     if(NOT ARG_ICON)
-        set(ARG_ICON "${DEVKITPRO}/libnx/default_icon.jpg")
+        set(ARG_ICON "${REXGLUE_SWITCH_LIBNX_DIR}/default_icon.jpg")
     endif()
 
     find_program(REXGLUE_NACPTOOL nacptool HINTS "${DEVKITPRO}/tools/bin" NO_DEFAULT_PATH REQUIRED)
