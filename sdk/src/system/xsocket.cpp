@@ -60,6 +60,8 @@ REXCVAR_DEFINE_INT32(net_system_port_offset, 30000, "Kernel",
 REXCVAR_DECLARE(bool, net_online_trace);
 REXCVAR_DEFINE_BOOL(net_system_link_trace, false, "Kernel",
                     "System link: log the first packets sent and received on a title's moved ports (below 1024)");
+REXCVAR_DEFINE_INT32(net_system_link_trace_bytes, 64, "Kernel",
+                     "Bytes of each traced system link datagram to log as text and hex (net_system_link_trace)");
 
 #if REX_PLATFORM_SWITCH
 REXCVAR_DEFINE_INT32(switch_net_idle_poll_us, 1000, "Kernel",
@@ -386,19 +388,34 @@ uint16_t HostPort(uint16_t guest_port) {
 }
 
 namespace {
-// The first packets of each kind on a moved port (net_system_link_trace).
-void Trace(const char* what, uint32_t ip, uint16_t guest_port, int bytes, int error) {
+// The first packets of each kind on a moved port (net_system_link_trace), with the start of each datagram: as text,
+// and in hex for the first bytes (net_system_link_trace_bytes of them, 0 = none).
+void Trace(const char* what, uint32_t ip, uint16_t guest_port, int bytes, int error, const void* data) {
   if (!REXCVAR_GET(net_system_link_trace) || !guest_port || guest_port >= 1024) return;
   static std::atomic<int> sent{0}, received{0};
   auto& count = what[0] == 's' ? sent : received;
   if (count.fetch_add(1, std::memory_order_relaxed) >= 200) return;
-  REXSYS_INFO("[system link] {} {}.{}.{}.{}:{} ({} bytes{}{})", what, ip >> 24, (ip >> 16) & 0xFF, (ip >> 8) & 0xFF,
-              ip & 0xFF, guest_port, bytes, bytes < 0 ? ", errno " : "", bytes < 0 ? std::to_string(error) : "");
+  std::string text, hex;
+  const int shown = data && bytes > 0 ? std::min(bytes, std::max(0, REXCVAR_GET(net_system_link_trace_bytes))) : 0;
+  const auto* p = static_cast<const uint8_t*>(data);
+  for (int i = 0; i < shown; ++i) {
+    text += p[i] >= 0x20 && p[i] < 0x7F ? char(p[i]) : '.';
+    static const char digits[] = "0123456789ABCDEF";
+    hex += digits[p[i] >> 4];
+    hex += digits[p[i] & 0xF];
+  }
+  REXSYS_INFO("[system link] {} {}.{}.{}.{}:{} ({} bytes{}{}){}{}{}{}", what, ip >> 24, (ip >> 16) & 0xFF,
+              (ip >> 8) & 0xFF, ip & 0xFF, guest_port, bytes, bytes < 0 ? ", errno " : "",
+              bytes < 0 ? std::to_string(error) : "", shown ? " \"" : "", text, shown ? "\" " : "", hex);
 }
 }  // namespace
 
-void TraceSend(uint32_t ip, uint16_t guest_port, int bytes, int error) { Trace("sent to", ip, guest_port, bytes, error); }
-void TraceReceive(uint32_t ip, uint16_t guest_port, int bytes) { Trace("received from", ip, guest_port, bytes, 0); }
+void TraceSend(uint32_t ip, uint16_t guest_port, int bytes, int error, const void* data) {
+  Trace("sent to", ip, guest_port, bytes, error, data);
+}
+void TraceReceive(uint32_t ip, uint16_t guest_port, int bytes, const void* data) {
+  Trace("received from", ip, guest_port, bytes, 0, data);
+}
 
 uint16_t GuestPort(uint16_t host_port) {
   const int offset = REXCVAR_GET(net_system_port_offset);
@@ -1423,7 +1440,7 @@ int XSocket::RecvFrom(uint8_t* buf, uint32_t buf_len, uint32_t flags, N_XSOCKADD
     }
     from->sin_addr = reported;  // BE <- BE
     if (ret > 0) {
-      system_link::TraceReceive(reported, from->sin_port, ret);
+      system_link::TraceReceive(reported, from->sin_port, ret, buf);
       system_link::NotePeer(reported, from->sin_port);
     }
     std::memset(from->x_sin_zero, 0, sizeof(from->x_sin_zero));
@@ -1541,7 +1558,7 @@ int XSocket::SendTo(uint8_t* buf, uint32_t buf_len, uint32_t flags, N_XSOCKADDR_
                                  reinterpret_cast<const uint8_t*>(data), int(buf_len));
     }
   }
-  if (to) system_link::TraceSend(ntohl(nto.sin_addr.s_addr), to->sin_port, ret, error);
+  if (to) system_link::TraceSend(ntohl(nto.sin_addr.s_addr), to->sin_port, ret, error, data);
   // A broadcast Windows refuses on the title's own socket (WSAEACCES although SO_BROADCAST is set) goes out from a
   // helper socket instead: a System Link search reply's source port does not matter to the searcher.
   if (to && ret < 0 && IsBroadcast(ntohl(nto.sin_addr.s_addr))) {
@@ -1563,7 +1580,7 @@ int XSocket::SendTo(uint8_t* buf, uint32_t buf_len, uint32_t flags, N_XSOCKADDR_
       const int again = sendto(broadcast_helper_, reinterpret_cast<char*>(buf), buf_len, flags, (sockaddr*)&nto,
                                sizeof(nto));
 #endif
-      system_link::TraceSend(ntohl(nto.sin_addr.s_addr), to->sin_port, again, 0);
+      system_link::TraceSend(ntohl(nto.sin_addr.s_addr), to->sin_port, again, 0, data);
       if (again >= 0) return again;
     }
   }

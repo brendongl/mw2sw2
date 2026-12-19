@@ -13,11 +13,26 @@ the shader libraries the setup script builds).
 |---|---|
 | Multiplayer | Boots to the main menu, split screen with bots, a full Team Deathmatch on Afghan. Frame rate not measured yet. |
 | Campaign | Builds; not launched yet. |
-| System Link | The same-network code path is unchanged from the Switch 1 build; a Switch 1 ↔ Switch 2 test is pending. |
+| System Link | Works between a Switch 1 (MW2NX) and a Switch 2 on the same network, either way round (19 Dec: Switch 1 host with bots, Switch 2 joined; [scoreboard](evidence/system-link-sw1-host-sw2-joined-scoreboard.jpg)). Needs a fix in both builds: see below. |
 
 Screenshots: [main menu](evidence/mw2sw2-main-menu-bots-logo.jpg) ·
 [Game Setup → BOTS](evidence/mw2sw2-game-setup-bots.jpg) · [bot count](evidence/mw2sw2-bots-count-popup.jpg) ·
 [13 bots in split screen](evidence/mw2sw2-splitscreen-13-bots-scoreboard.jpg)
+
+
+## System Link: one XUID per console
+
+Every MW2NX console used to give its player the same XUID. The per-console id behind it (`user/console_id.txt`) is made
+at random on first start, but `std::random_device` on the Switch (newlib) is not random: every console wrote
+`5C22AE9EF6`. A System Link host then took the joining console for its own player 0 and shut its server down, so both
+showed "Server Disconnected" right after the join (the host's log: `Client 0 connecting`, then
+`Com_Error(1): EXE_SERVER_DISCONNECTED`). The id now comes from the system's random source (`randomGet64`), and a stored
+`5C22AE9EF6` is replaced on the next start. Saves stay under the old storage XUID; only the offline rank file follows the
+new XUID.
+
+Diagnostics added on the way: `mw2mp_engine_log = true` writes the engine's console (Com_Printf) to the log, and
+Com_Error is always logged; `net_system_link_trace = true` now also logs the first `net_system_link_trace_bytes` (64)
+bytes of each System Link datagram.
 
 ## What is different on Switch 2
 

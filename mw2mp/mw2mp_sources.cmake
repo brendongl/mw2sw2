@@ -18,6 +18,7 @@ set(MW2MP_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/mw2mp_volume_writes.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/mw2mp_split_screen_clients.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/mw2mp_unsigned_fastfiles.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/mw2mp_engine_log.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/native/mw2mp_native_system.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/native/mw2mp_render_stubs.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/native/render/mw2mp_native_render.cpp
