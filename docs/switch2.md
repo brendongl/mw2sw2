@@ -13,7 +13,9 @@ the shader libraries the setup script builds).
 |---|---|
 | Multiplayer | Boots to the main menu, split screen with bots, a full Team Deathmatch on Afghan. Frame rate not measured yet. |
 | Campaign | Builds; not launched yet. |
-| System Link | Works between a Switch 1 (MW2NX) and a Switch 2 on the same network, either way round (19 Dec: Switch 1 host with bots, Switch 2 joined; [scoreboard](evidence/system-link-sw1-host-sw2-joined-scoreboard.jpg)). Needs a fix in both builds: see below. |
+| System Link | Works between a Switch 1 (MW2NX) and a Switch 2 on the same network, both ways round (19 Dec: [Switch 1 host](evidence/system-link-sw1-host-sw2-joined-scoreboard.jpg), [Switch 2 host](evidence/system-link-sw2-host-scoreboard.jpg)). Needs a fix in both builds: see below. |
+| Campaign | Boots, menus work, S.S.D.D. plays at 60 FPS (six samples 59.9–60.6 while moving; [screenshot](evidence/campaign-ssdd-60fps.jpg)). |
+| Frame rate | Multiplayer menus and play 60 FPS. Hosting a System Link match with 13 bots and a second console: mostly 60, dips to about 43. |
 
 Screenshots: [main menu](evidence/mw2sw2-main-menu-bots-logo.jpg) ·
 [Game Setup → BOTS](evidence/mw2sw2-game-setup-bots.jpg) · [bot count](evidence/mw2sw2-bots-count-popup.jpg) ·
@@ -97,3 +99,11 @@ run out of memory.
 [skate3-nx2](https://github.com/irolup/rexglue-skate3-nx2) by irolup (the flat-arena approach) ·
 [CoD Xe](https://github.com/michaeloliverx/codxe) (split screen client limits, the unsigned fastfile gate) ·
 [IW4 Bot Warfare](https://github.com/ineedbots/iw4_bot_warfare) (Xbox 360 port by CoD Xenon).
+
+## Testing with a remote controller
+
+`input_all_pads_player1 = true` makes every controller drive player 1, the signed-in profile, whatever slot the
+system gives it. A remote or virtual controller (sys-hid style input) lands in slot 2 or later, and without this the
+game takes it for an unsigned guest ("You must sign in" for System Link). Off by default: with it on, split screen has
+one player.
+

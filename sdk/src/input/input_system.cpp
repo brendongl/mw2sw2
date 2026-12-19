@@ -38,6 +38,10 @@ REXCVAR_DEFINE_STRING(input_backend, "sdl", "Input", "Input backend: sdl, xinput
 #endif
 
 REXCVAR_DEFINE_BOOL(guide_button, false, "Input", "Enable guide button pass-through");
+REXCVAR_DEFINE_BOOL(input_all_pads_player1, false, "Input",
+                    "Every controller drives player 1 (the signed-in profile), whatever its slot: for a remote or "
+                    "virtual controller that the system puts in slot 2 or later. Split screen then has one player")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(input_vibration, false, "Input",
                     "Controller vibration (off by default: the controllers only get "
                     "zero vibration). true = the game's vibration");
@@ -441,7 +445,12 @@ std::unique_ptr<InputSystem> CreateDefaultInputSystem(bool tool_mode) {
   // NOP driver (primary in tool mode, fallback otherwise)
   uint8_t nop_index = tool_mode ? 0 : 1;
   input->AddDriver(std::make_unique<nop::NopInputDriver>(nullptr, nop_index));
-  input->SetDeviceAssignment(std::make_unique<SlotAssignment>());
+  if (REXCVAR_GET(input_all_pads_player1)) {
+    REXLOG_INFO("Input: every controller drives player 1 (input_all_pads_player1)");
+    input->SetDeviceAssignment(std::make_unique<SharedAssignment>());
+  } else {
+    input->SetDeviceAssignment(std::make_unique<SlotAssignment>());
+  }
   return input;
 }
 

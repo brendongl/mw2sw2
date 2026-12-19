@@ -1,8 +1,8 @@
 # Settings
 
 mw2nx has no in-game settings pages of its own. Its options are settings in a TOML file next to the NRO:
-`sdmc:/switch/mw2mp/mw2mp.toml` for Multiplayer and `sdmc:/switch/mw2sp/mw2sp.toml` for the Campaign. Installed from the NSP, both files live in the game's folder, `sdmc:/atmosphere/contents/01F2D6C0A9E40000/`; run as NROs
-they sit next to each NRO. Both files are optional; a missing file means every default below. Keys are written as `name = value`, strings in quotes. The same
+`sdmc:/switch/mw2mp/mw2mp.toml` for Multiplayer and `sdmc:/switch/mw2mp/mw2sp.toml` for the Campaign (the Campaign NRO in `sdmc:/switch/mw2sp/` has no `game/` of its own, so it reads the game files and its settings from `sdmc:/switch/mw2mp/`). Installed from the NSP, both files live in the game's folder, `sdmc:/atmosphere/contents/01F2D6C0A9E40000/`; run as NROs
+they sit in `sdmc:/switch/mw2mp/`. Both files are optional; a missing file means every default below. Keys are written as `name = value`, strings in quotes. The same
 keys work as command-line options.
 
 ```toml
