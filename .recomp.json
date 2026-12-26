@@ -1,0 +1,37 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Call of Duty: Modern Warfare 2",
+  "wikidata": "Q486351",
+  "system": "Xbox 360",
+  "type": "recomp",
+  "original": [
+    {
+      "region": "USA",
+      "revision": "1.0.557, Title Update 6"
+    },
+    {
+      "region": "Europe",
+      "revision": "1.0.557, Title Update 6"
+    }
+  ],
+  "project": "MW2SW2",
+  "status": "playable",
+  "targets": [
+    "Switch 2"
+  ],
+  "toolchain": "ReXGlue",
+  "approach": "Native Switch 2 build of MW2NX, with split screen bots",
+  "links": [
+    {
+      "label": "Upstream: mw2nx",
+      "url": "https://github.com/kyokoxdev/mw2nx"
+    }
+  ],
+  "notes": "This fork is the Switch 2 build. The Switch build is upstream MW2NX by kyokoxdev.",
+  "maintainers": [
+    {
+      "name": "brendongl",
+      "link": "https://github.com/brendongl"
+    }
+  ]
+}
